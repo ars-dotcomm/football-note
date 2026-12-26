@@ -300,20 +300,27 @@ def espn_event(e):
 
 
 def espn(key):
-    a = (NOW - dt.timedelta(days=4)).strftime('%Y%m%d')
-    b = (NOW + dt.timedelta(days=16)).strftime('%Y%m%d')
     url = ESPN + SLUG[key] + '/scoreboard'
-    try:
-        j = json.loads(get(f'{url}?dates={a}-{b}&limit=300'))
-    except Exception:
-        j = json.loads(get(url))
+    a, b = NOW - dt.timedelta(days=5), NOW + dt.timedelta(days=16)
+    ev = {}
+    for m in sorted({a.strftime('%Y%m'), b.strftime('%Y%m')}):
+        for e in json.loads(get(f'{url}?dates={m}&limit=300')).get('events', []):
+            ev[e['id']] = e
     out = []
-    for e in j.get('events', []):
+    for e in ev.values():
+        if not a.strftime('%Y-%m-%d') <= e['date'][:10] <= b.strftime('%Y-%m-%d'):
+            continue
         try:
             out.append(espn_event(e))
         except (KeyError, IndexError, TypeError):
             continue
+    CACHE['n', key] = len(out)
     return out
+
+
+def espn_step(key):
+    r = espn_merge(key)
+    return f"{r}, 확인 {CACHE['n', key]}경기"
 
 
 def espn_merge(key):
@@ -1106,11 +1113,11 @@ def main():
     prepare()
     for lg, n in (('EPL', '프리미어리그'), ('LL', '라리가'), ('BL', '분데스리가'), ('SA', '세리에 A'), ('L1', '리그앙')):
         step(n + ' 결과·일정', league_files, lg)
-        step(n + ' 최신 점수', espn_merge, lg)
+        step(n + ' 최신 점수', espn_step, lg)
     for c, n in (('ucl', '챔피언스리그'), ('uel', '유로파리그')):
         step(n + ' 결과·일정', euro_files, c)
-        step(n + ' 최신 점수', espn_merge, c)
-    step('아시안컵', espn_merge, 'ac')
+        step(n + ' 최신 점수', espn_step, c)
+    step('아시안컵', espn_step, 'ac')
     step('프리미어리그 배당률', epl_odds)
     standings()
     recent_games()
