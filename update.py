@@ -1050,6 +1050,7 @@ def foreign_news(have, since):
             print('소식 실패', name, type(e).__name__, e)
     L.sort(key=lambda x: x[0]['d'], reverse=True)
     L = L[:60]
+    print('해외 기사 후보', len(L), dict(collections.Counter(n for _, n, _ in L)))
     out = []
     for i in range(0, len(L), 20):
         part = L[i:i + 20]
@@ -1062,7 +1063,7 @@ def foreign_news(have, since):
                 if r.get('t'):
                     out.append({'d': x['d'].strftime('%Y-%m-%d'), 's': name, 'k': str(r.get('k') or '소식')[:6], 't': str(r['t'])[:90], 'b': str(r.get('b') or '')[:200], 'm': m, 'u': x['u'], 'z': x['d'].isoformat()})
         except Exception as e:
-            print('요약 실패', type(e).__name__)
+            print('요약 실패', type(e).__name__, getattr(e, 'code', ''), e.read()[:300].decode('utf-8', 'ignore') if hasattr(e, 'read') else str(e)[:200])
             break
         time.sleep(5)
     return out
