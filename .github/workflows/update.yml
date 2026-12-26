@@ -52,14 +52,14 @@ jobs:
           if [ $(( $(date +%s) - ${LAST:-0} )) -gt 72000 ]; then
             git config user.name github-actions
             git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-            git add data.json ko.json
+            git add data.json ko.json nations.json
             git commit -m "자료 저장 $(date +%F)" && git push || true
           fi
       - name: 배포 파일 모으기
         run: |
           mkdir _site
           cp index.html data.json h2h.json players.json ko.json _site/
-          cp cuph.json _site/ 2>/dev/null || true
+          cp cuph.json nations.json _site/ 2>/dev/null || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deploy

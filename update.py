@@ -22,10 +22,11 @@ ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer/'
 FPL = 'https://fantasy.premierleague.com/api/bootstrap-static/'
 NOW = dt.datetime.now(dt.timezone.utc)
 TODAY = NOW.astimezone(ZoneInfo('Asia/Seoul')).date()
-CET = ZoneInfo('Europe/Paris')
+CET = dt.timezone(dt.timedelta(hours=1))
 UK = ZoneInfo('Europe/London')
 DIR = {'EPL': 'ENG_1_premier-league', 'LL': 'ESP_1_la-liga', 'BL': 'GER_1_bundesliga', 'SA': 'ITA_1_serie-a', 'L1': 'FRA_1_ligue-1'}
 EUD = {'ucl': 'UEFA_1_champions-league', 'uel': 'UEFA_1_europa-league'}
+NSLUG = {'uefa.nations': '네이션스리그', 'fifa.friendly': '친선경기', 'uefa.euroq': '유로 예선', 'fifa.worldq.uefa': '월드컵 예선', 'concacaf.nations.league': 'CONCACAF 네이션스리그', 'caf.nations_qual': '아프리카 네이션스컵 예선', 'caf.nations': '아프리카 네이션스컵', 'conmebol.america': '코파 아메리카', 'concacaf.gold': '골드컵'}
 SLUG = {'EPL': 'eng.1', 'LL': 'esp.1', 'BL': 'ger.1', 'SA': 'ita.1', 'L1': 'fra.1', 'ucl': 'uefa.champions', 'uel': 'uefa.europa', 'ac': 'afc.asian.cup'}
 CUPS = [('ENG_CUP_fa-cup', 'FA컵', 'EPL'), ('ENG_CUP_efl-cup', '리그컵', 'EPL'), ('ESP_CUP_copa-del-rey', '국왕컵', 'LL'), ('GER_CUP_dfb-pokal', 'DFB 포칼', 'BL'), ('ITA_CUP_coppa-italia', '코파 이탈리아', 'SA'), ('ITA_CUP_supercoppa', '이탈리아 슈퍼컵', 'SA'), ('FRA_CUP_coupe-de-france', '쿠프 드 프랑스', 'L1')]
 KFEED = [('인터풋볼', 'https://www.interfootball.co.kr/rss/allArticle.xml'), ('풋볼리스트', 'https://www.footballist.co.kr/rss/allArticle.xml'), ('포포투', 'https://www.fourfourtwo.co.kr/rss/allArticle.xml')]
@@ -116,7 +117,7 @@ def flt(v):
 
 
 def iso(day, clock, zone=CET):
-    if not clock or clock in ('00:00', 'TBD'):
+    if not clock or clock in ('00:00', '01:00', 'TBD'):
         return None
     t = dt.datetime.fromisoformat(day + 'T' + clock).replace(tzinfo=zone)
     return t.astimezone(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -221,7 +222,7 @@ def euro_game(c, G, home, away, day, t, future=False):
     g = G.get(k)
     if g is None:
         return None
-    if not g.get('s') or not g.get('t'):
+    if not g.get('s') or not g.get('t') or (not future and t):
         g['d'] = day
         if t:
             g['t'] = t
@@ -687,7 +688,7 @@ def players():
             L.append(v)
         out.append([z['n'], kname(p, z['n']), z['t'], g, pos, nat, born, o, x, L])
         names[p] = z['n']
-    pl = {'g': gids, 'p': out, 'e': {gx[k]: v for k, v in goals.items() if k in gx}, 's': {gx[k]: [[ix.get(x[0], -1), x[1], int(x[2] == 'A')] + x[3:7] + ([x[7]] if x[7] else []) for x in sorted(v, key=lambda x: x[1])] for k, v in shots.items() if k in gx}}
+    pl = {'id': {p: i for i, p in enumerate(ids)}, 'g': gids, 'p': out, 'e': {gx[k]: v for k, v in goals.items() if k in gx}, 's': {gx[k]: [[ix.get(x[0], -1), x[1], int(x[2] == 'A')] + x[3:7] + ([x[7]] if x[7] else []) for x in sorted(v, key=lambda x: x[1])] for k, v in shots.items() if k in gx}}
     if len(out) < 1500:
         raise ValueError('선수 수 부족')
     write('players.json', pl)
@@ -886,6 +887,191 @@ def national():
                 g['x'] = {'y': m[-1][0][:4], 'm': m}
     D['natd'] = R[-1]['date']
     return D['natd'] + ' 경기까지'
+
+
+TOUR = {'UEFA Nations League': '네이션스리그', 'CONCACAF Nations League': 'CONCACAF 네이션스리그', 'African Cup of Nations qualification': '아프리카 네이션스컵 예선', 'African Cup of Nations': '아프리카 네이션스컵', 'Friendly': '친선경기', 'ASEAN Championship': '아세안 챔피언십', 'Gulf Cup': '걸프컵', 'FIFA ASEAN Cup': 'FIFA 아세안컵', 'FIFA ASEAN Challenge Cup': 'FIFA 아세안 챌린지컵', "MSG Prime Minister's Cup": 'MSG컵', 'SAFF Cup': '남아시아 챔피언십', 'Kirin Cup': '기린컵', "King's Cup": '태국 킹스컵', 'VFF Cup': '베트남 VFF컵', 'AFC Asian Cup': '아시안컵', 'AFC Asian Cup qualification': '아시안컵 예선', 'FIFA World Cup': '월드컵', 'FIFA World Cup qualification': '월드컵 예선', 'UEFA Euro qualification': '유로 예선', 'Copa América': '코파 아메리카', 'Gold Cup': '골드컵', 'The Kallang Football Series': '싱가포르 칼랑 시리즈', 'Basra International Tournament': '바스라 친선대회'}
+NLG = {'프랑스': 'A1', '독일': 'A2', '스페인': 'A3', '포르투갈': 'A4', '스위스': 'B1', '우크라이나': 'B2', '오스트리아': 'B3', '스웨덴': 'B4'}
+
+
+def world():
+    N = read('nations.json', {}) or {}
+    G = {}
+    d = OM + 'UEFA_CUP_nations-league/'
+    kn = lambda n: KC.get(n, n)
+    for f in ('results', 'fixtures'):
+        for r in (table if f == 'results' else table0)(d + f'{f}_2627.csv'):
+            h, a = kn(r['home']), kn(r['away'])
+            k = f"nl-{r['date']}-{h}-{a}"
+            g = {'id': k, 'c': '네이션스리그', 'h': h, 'a': a, 'd': r['date']}
+            t = iso(r['date'], r['time'])
+            if t:
+                g['t'] = t
+            if r['date'] < '2027-01-01':
+                g['r'] = num(r['gw'])
+            if f == 'results':
+                g['s'] = [num(r['ft_home']), num(r['ft_away'])]
+                if r['home_shots']:
+                    g['q'] = pair(q14(r))
+                    e = extra(r)
+                    if e:
+                        g['ex'] = e
+            G[h, a, r['date']] = g
+    P = collections.defaultdict(list)
+    for r in table0(d + 'players_2627.csv'):
+        if num(r['minutes']):
+            P[kn(r['home']), kn(r['away']), r['date']].append(r)
+    fix_minutes([r for L in P.values() for r in L])
+    ev = collections.defaultdict(list)
+    for r in sorted(table0(d + 'goals_2627.csv'), key=lambda r: (r['date'], num(r['score_home']) + num(r['score_away']))):
+        ev[kn(r['home']), kn(r['away']), r['date']].append(r)
+    order = {'G': 0, 'D': 1, 'M': 2, 'F': 3}
+    for k, g in G.items():
+        L = P.get(k)
+        if not L or not g.get('s'):
+            continue
+        rows = []
+        for r in L:
+            p = POS.get(r['position']) or POS.get(r['position'].rsplit('-', 1)[0], '')
+            name = kname(r['player_id'], r['name']) or r['name']
+            rows.append([order.get(group(p), 4), [name, int(r['side'] == 'A'), num(r['starter']), num(r['minutes']), num(r['goals']), num(r['assists']), num(r['yellow']), num(r['red']), r.get('ap', 0), r['player_id']]])
+        rows.sort(key=lambda x: (x[1][1], -x[1][2], x[0], -x[1][3]))
+        g['lu'] = [x[1] for x in rows]
+        E, used = [], collections.Counter()
+        side = {nz(r['name']): r for r in L}
+        for r in ev.get(k, []):
+            w = side.get(nz(r['scorer']))
+            t = 'P' if 'Penalty' in (r['type'] or '') else 'O' if 'Own' in (r['type'] or '') else 'G'
+            if w:
+                s = flip(w['side']) if t == 'O' else w['side']
+                nm = kname(w['player_id'], w['name']) or w['name']
+                used[w['player_id'], t == 'O'] += 1
+            else:
+                s, nm = r['side'], r['scorer']
+            q = side.get(nz(r['assist'] or ''))
+            E.append([r['minute'], s, t, nm, (kname(q['player_id'], q['name']) or q['name']) if q else r['assist'] or ''])
+        for r in L:
+            for og, c in ((False, num(r['goals'])), (True, num(r['own_goals']))):
+                for _ in range(c - used[r['player_id'], og]):
+                    E.append(['', flip(r['side']) if og else r['side'], 'O' if og else 'G', kname(r['player_id'], r['name']) or r['name'], ''])
+        if [sum(x[1] == z for x in E) for z in 'HA'] == g['s']:
+            g['e'] = E
+    names, rank = {}, {}
+    try:
+        j = json.loads(get('https://site.api.espn.com/apis/v2/sports/soccer/uefa.nations/standings', 2))
+        for c in j.get('children', []):
+            m = re.search(r'([A-D]\d)', c.get('name', '') + ' ' + c.get('abbreviation', ''))
+            if m:
+                for i, x in enumerate(c['standings']['entries']):
+                    names[kn(x['team']['displayName'])] = m[1]
+                    v = next((y.get('value') for y in x.get('stats', []) if y.get('name') == 'rank'), None)
+                    rank[kn(x['team']['displayName'])] = v or i + 1
+    except Exception as e:
+        print('네이션스리그 조 이름 실패', type(e).__name__, getattr(e, 'code', ''))
+    if len(names) < 40:
+        names, rank = N.get('gn') or {}, N.get('gk') or {}
+    adj = collections.defaultdict(set)
+    for g in G.values():
+        if g.get('r'):
+            adj[g['h']].add(g['a'])
+            adj[g['a']].add(g['h'])
+    grp, seen = {}, set()
+    for t in sorted(adj):
+        if t in seen:
+            continue
+        c, q = set(), [t]
+        while q:
+            x = q.pop()
+            if x not in c:
+                c.add(x)
+                q += adj[x]
+        seen |= c
+        n = next((names[x] for x in c if x in names), None) or next((NLG[x] for x in c if x in NLG), None) or 'C·D ' + str(len(grp) + 1)
+        grp[n] = sorted(c)
+    live = {}
+    months = sorted({(NOW + dt.timedelta(days=x)).strftime('%Y%m') for x in (-5, 0, 20)} | ({'202703'} if str(TODAY) < '2027-04-01' else set()))
+    ok = 0
+    for slug, cname in NSLUG.items():
+        for m in months:
+            try:
+                for x in json.loads(get(f'{ESPN}{slug}/scoreboard?dates={m}&limit=400', 1)).get('events', []):
+                    live[slug, x['id']] = (cname, espn_event(x))
+                ok += 1
+            except Exception:
+                continue
+    A = {}
+    first = '2026-08-01'
+    R = [r for r in table(INTL + 'results.csv')]
+    sc = collections.defaultdict(list)
+    for r in table0(INTL + 'goalscorers.csv'):
+        if r['date'] >= first:
+            sc[r['date'], r['home_team'], r['away_team']].append(r)
+
+    def near(h, a, day):
+        for src in (G, A):
+            for x in (0, 1, -1):
+                y = str(dt.date.fromisoformat(day) + dt.timedelta(days=x))
+                if (h, a, y) in src:
+                    return src[h, a, y]
+        return None
+    for r in R:
+        if r['date'] < first or r['tournament'] == 'AFC Asian Cup':
+            continue
+        h, a = kn(r['home_team']), kn(r['away_team'])
+        if near(h, a, r['date']):
+            continue
+        g = {'id': f"am-{r['date']}-{h}-{a}", 'c': TOUR.get(r['tournament'], r['tournament']), 'h': h, 'a': a, 'd': r['date']}
+        if r['home_score'] not in ('NA', ''):
+            g['s'] = [num(r['home_score']), num(r['away_score'])]
+            e = [[x['minute'] if x['minute'] != 'NA' else '', 'H' if x['team'] == r['home_team'] else 'A', 'O' if x['own_goal'] == 'TRUE' else 'P' if x['penalty'] == 'TRUE' else 'G', x['scorer'], ''] for x in sc[r['date'], r['home_team'], r['away_team']]]
+            if e and [sum(x[1] == z for x in e) for z in 'HA'] == g['s']:
+                g['e'] = e
+        A[h, a, r['date']] = g
+    for cname, v in live.values():
+        h, a = KC.get(v['h']), KC.get(v['a'])
+        if not h or not a or 'POSTPONED' in v['name'] or 'CANCEL' in v['name']:
+            continue
+        day = v['t'][:10]
+        g = near(h, a, day)
+        if not g:
+            g = A[h, a, day] = {'id': f'am-{day}-{h}-{a}', 'c': cname, 'h': h, 'a': a, 'd': day}
+        if len(v['t']) > 10:
+            g['t'], g['d'] = v['t'], day
+        if v['done']:
+            g['s'] = v['s']
+            if v['e'] and not g.get('e'):
+                g['e'] = v['e']
+            if v.get('q') and not g.get('q'):
+                g['q'] = pair(v['q'])
+        elif v['p']:
+            g['p'], g['po'] = v['p'], 1
+    B = collections.defaultdict(list)
+    for r in R:
+        if r['home_score'] not in ('NA', ''):
+            B[kn(r['home_team'])].append(r)
+            B[kn(r['away_team'])].append(r)
+    alls = list(G.values()) + list(A.values())
+    since = str(TODAY - dt.timedelta(days=365))
+    nat = {}
+    for t in {x for g in alls for x in (g['h'], g['a'])}:
+        res = []
+        for r in B.get(t, []):
+            x, y = num(r['home_score']), num(r['away_score'])
+            res.append((r['date'],) + ((x, y) if kn(r['home_team']) == t else (y, x)))
+        W = [x for x in res if x[0] >= since]
+        if res:
+            nat[t] = {'f': ['승' if f > a else '무' if f == a else '패' for _, f, a in res[-5:]], 'y': [sum(f > a for _, f, a in W), sum(f == a for _, f, a in W), sum(f < a for _, f, a in W), sum(f for _, f, a in W), sum(a for _, f, a in W)]}
+    for g in alls:
+        if g.get('s'):
+            g.pop('p', None)
+            continue
+        m = [[r['date'], kn(r['home_team']), kn(r['away_team']), num(r['home_score']), num(r['away_score'])] for r in B.get(g['h'], []) if g['a'] in (kn(r['home_team']), kn(r['away_team']))]
+        m.sort(reverse=True)
+        g['x'] = {'y': m[-1][0][:4], 'm': m} if m else None
+    key = lambda g: g.get('t') or g['d']
+    if len(G) < 100 or len(A) < 200:
+        raise ValueError('A매치 자료 부족')
+    write('nations.json', {'g': grp, 'gn': names, 'gk': rank, 'nl': sorted(G.values(), key=key), 'am': sorted(A.values(), key=key), 'nat': nat})
+    return f'네이션스리그 {len(G)}경기, 조 {len(set(names.values()))}개, 그 외 A매치 {len(A)}경기, 최신 자료 {ok}곳'
 
 
 def clean(s, n=0):
@@ -1171,6 +1357,7 @@ def main():
     step('프리미어리그 부상', injuries_epl)
     step('다른 리그 부상 정리', injuries_rest)
     step('대표팀 기록', national)
+    step('네이션스리그·A매치', world)
     step('환율', exchange)
     step('소식', news)
     if os.environ.get('GEMINI_API_KEY', '').strip():
