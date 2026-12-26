@@ -981,14 +981,44 @@ def similar(a, b):
     return len(A & B) / max(1, min(len(A), len(B))) > .6
 
 
+def gemini_models(key):
+    if 'gm' not in CACHE:
+        want = [os.environ.get('GEMINI_MODEL', '').strip(), 'gemini-flash-latest', 'gemini-flash-lite-latest']
+        try:
+            j = json.loads(get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', 2, None, {'x-goog-api-key': key}))
+            names = [m['name'].split('/')[-1] for m in j.get('models', []) if 'generateContent' in m.get('supportedGenerationMethods', [])]
+            flash = [n for n in names if re.fullmatch(r'gemini-[\d.]+-flash(-lite)?', n)]
+            want += sorted(flash, key=lambda n: (-float(re.search(r'[\d.]+', n)[0]), 'lite' not in n))[:4]
+        except Exception as e:
+            print('모델 목록 실패', type(e).__name__, getattr(e, 'code', ''))
+        CACHE['gm'] = list(dict.fromkeys(n for n in want if n))
+        print('제미나이 모델', CACHE['gm'])
+    return CACHE['gm']
+
+
 def gemini(prompt):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
         return None
-    model = os.environ.get('GEMINI_MODEL') or 'gemini-flash-latest'
-    body = {'contents': [{'parts': [{'text': prompt}]}], 'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.2}}
-    j = json.loads(get(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', 2, json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': key}))
-    return json.loads(j['candidates'][0]['content']['parts'][-1]['text'])
+    body = json.dumps({'contents': [{'parts': [{'text': prompt}]}], 'generationConfig': {'responseMimeType': 'application/json', 'temperature': 0.2}}).encode()
+    err = None
+    for turn in range(2):
+        for model in list(gemini_models(key)):
+            try:
+                j = json.loads(get(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', 1, body, {'Content-Type': 'application/json', 'x-goog-api-key': key}))
+                r = json.loads(j['candidates'][0]['content']['parts'][-1]['text'])
+                CACHE['gm'].remove(model)
+                CACHE['gm'].insert(0, model)
+                return r
+            except Exception as e:
+                err = e
+                code = getattr(e, 'code', '')
+                print('제미나이 재시도', model, type(e).__name__, code)
+                if code in (400, 401, 403, 404) and len(CACHE['gm']) > 1:
+                    CACHE['gm'].remove(model)
+                time.sleep(4)
+        time.sleep(20)
+    raise err
 
 
 def news():
@@ -1049,7 +1079,8 @@ def foreign_news(have, since):
         except Exception as e:
             print('소식 실패', name, type(e).__name__, e)
     L.sort(key=lambda x: x[0]['d'], reverse=True)
-    L = L[:60]
+    cnt = collections.Counter()
+    L = [x for x in L if not cnt.update([x[1]]) and cnt[x[1]] <= 10][:60]
     print('해외 기사 후보', len(L), dict(collections.Counter(n for _, n, _ in L)))
     out = []
     for i in range(0, len(L), 20):
@@ -1076,7 +1107,7 @@ def korean_names():
         return ''
     P = CACHE['P']
     todo.sort(key=lambda x: -sum(l[4] for l in P[x[0]]['log']))
-    part = todo[:200]
+    part = todo[:150]
     r = gemini('축구 선수 이름을 한국 언론에서 쓰는 한글 표기로 바꿔라. 입력과 같은 키를 쓰는 JSON 객체 하나만 출력하라. 값은 한글 이름 문자열. 입력: ' + json.dumps({p: n for p, n in part}, ensure_ascii=False))
     n = 0
     for p, _ in part:
