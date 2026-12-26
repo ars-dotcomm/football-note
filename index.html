@@ -373,7 +373,7 @@ const redraw=()=>{const y=scrollY,z=$('v-inj').hidden;draw();intl();scrollTo(0,y
 const stamp=()=>ymd(D.updated)+' '+tm(D.updated)+' 기준 · 한국시간';
 $('rf').onclick=async()=>{const b=$('rf'),u=$('upd');if(!D)return location.reload();b.disabled=true;b.textContent='확인 중';const o={cache:'no-cache'};try{const d=await J('data.json',o);if(d.updated===D.updated){const k=await live();redraw();u.textContent=(k?'실시간 점수 반영 · ':'새 자료 없음 · ')+stamp()}else{const[h,p]=await Promise.all([J('h2h.json',o).catch(()=>H),J('players.json',o).catch(()=>null)]);D=d;H=h;if(p)setPL(p);await live();teams();srcs();redraw();$('foot').innerHTML=foot();u.textContent='새 자료 반영 · '+stamp()}}catch{u.textContent='새로고침 실패 · '+stamp()}b.disabled=false;b.textContent='새로고침'};
 route();
-const J=(u,o)=>fetch(u,o).then(r=>{if(!r.ok)throw 0;return r.json()});
+const J=(u,o)=>fetch(u,o||(u.startsWith('http')?{}:{cache:'no-cache'})).then(r=>{if(!r.ok)throw 0;return r.json()});
 Promise.all([J('data.json'),J('h2h.json').catch(()=>({}))]).then(([d,h])=>{D=d;H=h;const p=load('fm-pick',{}),fv=load('fm-fav','');if(p.lg in LN||p.lg in EU)S.lg=p.lg;if(EU[S.lg]){if(inEu(S.lg,p.team))S.team=p.team}else if(D.teams[p.team])S.team=p.team;else if(D.teams[fv])S.team=fv;
  $('upd').textContent=stamp();
  $('foot').innerHTML=foot();
