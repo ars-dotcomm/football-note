@@ -1122,6 +1122,8 @@ def tidy(n):
 
 def player_alias():
     P = CACHE.get('P', {})
+    if not P and D.get('who'):
+        return {n: t for t, v in D['who'].items() for n in v}
     full = {KO[p]: z['t'] for p, z in P.items() if p in KO and ':' in (z['t'] or '')}
     cnt = collections.Counter(n.split()[-1] for n in KO.values())
     out = {n: t for n, t in full.items() if len(n) > 2 and (' ' in n or n in ('이강인', '김민재', '이재성', '황희찬', '설영우', '정우영'))}
@@ -1133,6 +1135,10 @@ def player_alias():
         c = [t for n, t in full.items() if n.split()[-1] == w]
         if len(c) == 1:
             out[w] = c[0]
+    if out:
+        D['who'] = {}
+        for n, t in out.items():
+            D['who'].setdefault(t, []).append(n)
     return out
 
 
@@ -1207,13 +1213,13 @@ def gemini(prompt):
     raise err
 
 
-def news(domestic=True):
-    who = player_alias() if domestic else {}
+def news():
+    who = player_alias()
     have = {n['u'] for n in D['news']}
     titles = [n['t'] for n in D['news'][:200]]
     fresh, ok = [], 0
     since = NOW - dt.timedelta(days=3)
-    for name, url in KFEED if domestic else ():
+    for name, url in KFEED:
         try:
             items = feed(url)
             ok += 1
@@ -1247,7 +1253,7 @@ def news(domestic=True):
         for n in names:
             if not any(n in v for v in grade.values()):
                 grade[g].append(n)
-    if domestic and not ok:
+    if not ok:
         raise ValueError('국내 매체 연결 실패')
     return f'새 소식 {len(fresh)}건'
 
@@ -1344,7 +1350,7 @@ def full_due():
     if os.environ.get('GITHUB_EVENT_NAME', '') != 'schedule':
         return True
     kst = NOW + dt.timedelta(hours=9)
-    line = kst.replace(hour=8, minute=0, second=0, microsecond=0)
+    line = kst.replace(hour=6, minute=30, second=0, microsecond=0)
     if kst < line:
         line -= dt.timedelta(days=1)
     last = D.get('full', '')
@@ -1352,7 +1358,7 @@ def full_due():
 
 
 def light():
-    step('해외 소식', news, False)
+    step('소식', news)
     old = [x for x in D.get('status', []) if x[0] not in ('소식', '해외 소식')]
     D['status'] = old + STATUS
     if STATUS[0][1]:
@@ -1362,7 +1368,7 @@ def light():
 
 def main():
     if not full_due():
-        print('해외 소식만 갱신')
+        print('소식만 갱신')
         return light()
     print('전체 갱신')
     prepare()
