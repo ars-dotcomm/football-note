@@ -146,6 +146,10 @@ def extra(r):
     return v
 
 
+def kname(p, n):
+    return KO.get(p) or BASE['kn'].get(nz(n), '')
+
+
 def pair(q):
     return [[q[2 + 2 * i + s] for i in range(6)] for s in (0, 1)]
 
@@ -674,7 +678,7 @@ def players():
             while v[-1] == 0 and len(v) > 2:
                 v.pop()
             L.append(v)
-        out.append([z['n'], KO.get(p, ''), z['t'], g, pos, nat, born, o, x, L])
+        out.append([z['n'], kname(p, z['n']), z['t'], g, pos, nat, born, o, x, L])
         names[p] = z['n']
     pl = {'g': gids, 'p': out, 'e': {gx[k]: v for k, v in goals.items() if k in gx}, 's': {gx[k]: [[ix.get(x[0], -1), x[1], int(x[2] == 'A')] + x[3:7] + ([x[7]] if x[7] else []) for x in sorted(v, key=lambda x: x[1])] for k, v in shots.items() if k in gx}}
     if len(out) < 1500:
@@ -686,7 +690,7 @@ def players():
             if not (z['t'] or '').startswith(lg + ':'):
                 continue
             L = [l for l in z['log'] if l[1].startswith(lg + '|')]
-            T[p] = [KO.get(p) or z['n'], z['t'], len(L), sum(l[5] for l in L), sum(l[6] for l in L)]
+            T[p] = [kname(p, z['n']) or z['n'], z['t'], len(L), sum(l[5] for l in L), sum(l[6] for l in L)]
         D['players'][lg] = {n: [v[:3] + [v[i]] for v in sorted(T.values(), key=lambda v: (-v[i], v[2])) if v[i]][:40] for n, i in (('G', 3), ('A', 4))}
     CACHE['P'] = P
     CACHE['names'] = names
@@ -790,7 +794,8 @@ def injuries_epl():
             n = nz(e['first_name'] + ' ' + e['second_name'])
             c = [q for m, q in by[k] if m == n or m.split()[-1:] == nz(e['second_name']).split()[-1:] and m[:1] == n[:1]]
             p = c[0] if len(c) == 1 else None
-        name = KO.get(p) or (P[p]['n'] if p else e['first_name'] + ' ' + e['second_name'])
+        full = e['first_name'] + ' ' + e['second_name']
+        name = kname(p, P[p]['n'] if p else full) or kname('', full) or (P[p]['n'] if p else full)
         w = news.split(' - ')[0]
         part = '출전 정지' if s == 's' or 'uspen' in w else next((v for a, v in PART.items() if a.lower() in w.lower()), '부상')
         m = re.search(r'(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)', news)
@@ -824,7 +829,7 @@ def injuries_rest():
         for p, z in P.items():
             if not (z['t'] or '').startswith(lg + ':'):
                 continue
-            nm = KO.get(p) or z['n']
+            nm = kname(p, z['n']) or z['n']
             if any(l[0] > snap for l in z['log']):
                 back[z['t']].add(nm)
             for l in z['log']:
