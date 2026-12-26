@@ -49,7 +49,8 @@ jobs:
       - name: 하루 한 번 저장
         run: |
           LAST=$(git log -1 --format=%ct -- data.json 2>/dev/null || echo 0)
-          if [ $(( $(date +%s) - ${LAST:-0} )) -gt 72000 ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -f .save ] || [ $(( $(date +%s) - ${LAST:-0} )) -gt 72000 ]; then
+            git rm -q --cached .save 2>/dev/null || true; rm -f .save
             git config user.name github-actions
             git config user.email 41898282+github-actions[bot]@users.noreply.github.com
             git add data.json ko.json nations.json
