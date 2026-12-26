@@ -1119,6 +1119,19 @@ def korean_names():
     return f'{n}명 추가'
 
 
+def exchange():
+    for url in ('https://api.frankfurter.dev/v1/latest?base=EUR&symbols=KRW', 'https://open.er-api.com/v6/latest/EUR'):
+        try:
+            j = json.loads(get(url, 2))
+            v = float(j['rates']['KRW'])
+            if 1000 < v < 3000:
+                D['krw'] = [round(v, 2), j.get('date') or str(TODAY)]
+                return f'1유로 {v:,.0f}원'
+        except Exception as e:
+            print('환율 실패', type(e).__name__, getattr(e, 'code', ''))
+    raise ValueError('환율 없음')
+
+
 def prepare():
     if 'arc' not in D:
         D['arc'] = {}
@@ -1158,6 +1171,7 @@ def main():
     step('프리미어리그 부상', injuries_epl)
     step('다른 리그 부상 정리', injuries_rest)
     step('대표팀 기록', national)
+    step('환율', exchange)
     step('소식', news)
     if os.environ.get('GEMINI_API_KEY', '').strip():
         step('한글 이름', korean_names)
