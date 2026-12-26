@@ -1,0 +1,65 @@
+name: 자료 갱신과 배포
+on:
+  schedule:
+    - cron: '23 */2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 직전 자료 이어받기
+        run: |
+          U="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          for F in data.json ko.json; do
+            if curl -fsSL --max-time 60 "$U/$F" -o /tmp/$F && python -c "import json,sys;d=json.load(open('/tmp/$F'));sys.exit(0 if len(d)>5 else 1)"; then
+              python - "$F" <<'PY'
+          import json, sys
+          f = sys.argv[1]
+          new, old = json.load(open('/tmp/' + f)), json.load(open(f))
+          if f == 'ko.json':
+              new = {**new, **old}
+              json.dump(new, open(f, 'w'), ensure_ascii=False, indent=0)
+          elif new.get('updated', '') > old.get('updated', ''):
+              json.dump(new, open(f, 'w'), ensure_ascii=False, separators=(',', ':'))
+          PY
+            fi
+          done
+      - name: 자료 받기
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: python -u update.py
+      - name: 하루 한 번 저장
+        run: |
+          LAST=$(git log -1 --format=%ct -- data.json 2>/dev/null || echo 0)
+          if [ $(( $(date +%s) - ${LAST:-0} )) -gt 72000 ]; then
+            git config user.name github-actions
+            git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+            git add data.json ko.json
+            git commit -m "자료 저장 $(date +%F)" && git push || true
+          fi
+      - name: 배포 파일 모으기
+        run: |
+          mkdir _site
+          cp index.html data.json h2h.json players.json ko.json _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
