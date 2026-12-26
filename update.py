@@ -1182,15 +1182,6 @@ def gemini_models(key):
     return CACHE['gm']
 
 
-def gemini_turn():
-    if 'turn' not in CACHE:
-        last = D.get('gem', '')
-        CACHE['turn'] = not last or NOW - dt.datetime.fromisoformat(last) >= dt.timedelta(minutes=110)
-        if CACHE['turn'] and os.environ.get('GEMINI_API_KEY', '').strip():
-            D['gem'] = NOW.isoformat()
-    return CACHE['turn']
-
-
 def gemini(prompt):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
@@ -1216,13 +1207,13 @@ def gemini(prompt):
     raise err
 
 
-def news():
-    who = player_alias()
+def news(domestic=True):
+    who = player_alias() if domestic else {}
     have = {n['u'] for n in D['news']}
     titles = [n['t'] for n in D['news'][:200]]
     fresh, ok = [], 0
     since = NOW - dt.timedelta(days=3)
-    for name, url in KFEED:
+    for name, url in KFEED if domestic else ():
         try:
             items = feed(url)
             ok += 1
@@ -1243,7 +1234,7 @@ def news():
             fresh.append({'d': x['d'].strftime('%Y-%m-%d'), 's': name, 'k': k, 't': x['t'], 'b': b, 'm': m, 'u': x['u'], 'z': x['d'].isoformat()})
             have.add(x['u'])
             titles.append(x['t'])
-    if os.environ.get('GEMINI_API_KEY', '').strip() and gemini_turn():
+    if os.environ.get('GEMINI_API_KEY', '').strip():
         f = foreign_news(have, since)
         fresh += f
     fresh.sort(key=lambda n: n.pop('z'), reverse=True)
@@ -1256,7 +1247,7 @@ def news():
         for n in names:
             if not any(n in v for v in grade.values()):
                 grade[g].append(n)
-    if not ok:
+    if domestic and not ok:
         raise ValueError('국내 매체 연결 실패')
     return f'새 소식 {len(fresh)}건'
 
@@ -1298,7 +1289,7 @@ def foreign_news(have, since):
 def korean_names():
     names = CACHE.get('names') or {}
     todo = [(p, n) for p, n in names.items() if p not in KO]
-    if not todo or not os.environ.get('GEMINI_API_KEY', '').strip() or not gemini_turn():
+    if not todo or not os.environ.get('GEMINI_API_KEY', '').strip():
         return ''
     P = CACHE['P']
     todo.sort(key=lambda x: -sum(l[4] for l in P[x[0]]['log']))
@@ -1349,7 +1340,31 @@ def prepare():
     D['en'] = {**{k: {n: k + ':' + c for n, c in v.items()} for k, v in M.items()}, **{c: {n: NAMES[c][x] for n, x in EUT[c].items()} for c in EUD}, 'ac': KC}
 
 
+def full_due():
+    if os.environ.get('GITHUB_EVENT_NAME', '') != 'schedule':
+        return True
+    kst = NOW + dt.timedelta(hours=9)
+    line = kst.replace(hour=8, minute=0, second=0, microsecond=0)
+    if kst < line:
+        line -= dt.timedelta(days=1)
+    last = D.get('full', '')
+    return not last or dt.datetime.fromisoformat(last.replace('Z', '+00:00')) + dt.timedelta(hours=9) < line
+
+
+def light():
+    step('해외 소식', news, False)
+    old = [x for x in D.get('status', []) if x[0] not in ('소식', '해외 소식')]
+    D['status'] = old + STATUS
+    if STATUS[0][1]:
+        D['updated'] = NOW.strftime('%Y-%m-%dT%H:%M:%SZ')
+        write('data.json', D)
+
+
 def main():
+    if not full_due():
+        print('해외 소식만 갱신')
+        return light()
+    print('전체 갱신')
     prepare()
     for lg, n in (('EPL', '프리미어리그'), ('LL', '라리가'), ('BL', '분데스리가'), ('SA', '세리에 A'), ('L1', '리그앙')):
         step(n + ' 결과·일정', league_files, lg)
@@ -1376,7 +1391,7 @@ def main():
         print('모든 자료 실패. 기존 파일 유지')
         sys.exit(1)
     D['status'] = STATUS
-    D['updated'] = NOW.strftime('%Y-%m-%dT%H:%M:%SZ')
+    D['updated'] = D['full'] = NOW.strftime('%Y-%m-%dT%H:%M:%SZ')
     write('data.json', D)
     print(f'완료 {good}/{len(STATUS)}')
 

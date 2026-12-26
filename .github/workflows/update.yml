@@ -27,6 +27,11 @@ jobs:
       - name: 직전 자료 이어받기
         run: |
           U="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          for F in players.json nations.json; do
+            if curl -fsSL --max-time 60 "$U/$F" -o /tmp/$F && python -c "import json,sys;d=json.load(open('/tmp/$F'));sys.exit(0 if len(d.get('g') or [])>5 else 1)"; then
+              cp /tmp/$F $F
+            fi
+          done
           for F in data.json ko.json; do
             if curl -fsSL --max-time 60 "$U/$F" -o /tmp/$F && python -c "import json,sys;d=json.load(open('/tmp/$F'));sys.exit(0 if len(d)>5 else 1)"; then
               python - "$F" <<'PY'
