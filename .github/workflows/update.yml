@@ -1,7 +1,7 @@
 name: 자료 갱신과 배포
 on:
   schedule:
-    - cron: '23 */2 * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -59,7 +59,7 @@ jobs:
       - name: 배포 파일 모으기
         run: |
           mkdir _site
-          cp index.html data.json h2h.json players.json ko.json _site/
+          cp index.html data.json h2h.json players.json ko.json font.css font-a.woff2 font-b.woff2 _site/
           cp cuph.json nations.json _site/ 2>/dev/null || true
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

@@ -1182,6 +1182,15 @@ def gemini_models(key):
     return CACHE['gm']
 
 
+def gemini_turn():
+    if 'turn' not in CACHE:
+        last = D.get('gem', '')
+        CACHE['turn'] = not last or NOW - dt.datetime.fromisoformat(last) >= dt.timedelta(minutes=110)
+        if CACHE['turn'] and os.environ.get('GEMINI_API_KEY', '').strip():
+            D['gem'] = NOW.isoformat()
+    return CACHE['turn']
+
+
 def gemini(prompt):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
@@ -1234,7 +1243,7 @@ def news():
             fresh.append({'d': x['d'].strftime('%Y-%m-%d'), 's': name, 'k': k, 't': x['t'], 'b': b, 'm': m, 'u': x['u'], 'z': x['d'].isoformat()})
             have.add(x['u'])
             titles.append(x['t'])
-    if os.environ.get('GEMINI_API_KEY', '').strip():
+    if os.environ.get('GEMINI_API_KEY', '').strip() and gemini_turn():
         f = foreign_news(have, since)
         fresh += f
     fresh.sort(key=lambda n: n.pop('z'), reverse=True)
@@ -1289,7 +1298,7 @@ def foreign_news(have, since):
 def korean_names():
     names = CACHE.get('names') or {}
     todo = [(p, n) for p, n in names.items() if p not in KO]
-    if not todo or not os.environ.get('GEMINI_API_KEY', '').strip():
+    if not todo or not os.environ.get('GEMINI_API_KEY', '').strip() or not gemini_turn():
         return ''
     P = CACHE['P']
     todo.sort(key=lambda x: -sum(l[4] for l in P[x[0]]['log']))
