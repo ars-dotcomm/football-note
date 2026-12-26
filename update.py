@@ -909,7 +909,17 @@ def feed(url):
     return out
 
 
-KIND = [('확정', r'오피셜|공식 발표|이적 완료|계약 완료|영입 완료'), ('부상', r'부상|결장|수술|복귀'), ('징계', r'징계|퇴장|출전 정지'), ('협상', r'협상|제안|합의|근접|임박|메디컬'), ('관심', r'관심|노린|노리|영입|이적|후보|타깃|러브콜|방출|매각|임대'), ('계약', r'재계약|계약 연장'), ('발언', r'[“"”]'), ('경기', r'\d-\d|승리|패배|무승부|골')]
+KIND = [('오피셜', r'오피셜|공식 ?발표|이적 완료|계약 완료|영입 완료'), ('부상', r'부상|결장|수술|출전 불가'), ('징계', r'징계|출전 정지'), ('협상', r'협상|제안|합의|근접|임박|메디컬'), ('관심', r'관심|노린|노리|영입|이적|후보|타깃|러브콜|방출|매각|임대'), ('계약', r'재계약|계약 연장'), ('발언', r'[“"”]'), ('경기', r'\d-\d|승리|패배|무승부|골')]
+
+
+DOMESTIC = re.compile(r'K리그|J리그|(성남|포항|전북|울산|수원|인천|대전|광주|제주|강원|대구|김천|부산|서울|안양|부천|충남|경남|전남|천안|안산|김포)\s?(FC|시티|스틸러스|현대|HD|삼성|유나이티드|하나|SK|아이파크|이랜드|드래곤즈|상무)|\[오피셜\] (성남|포항|전북|울산|수원|인천|대전|광주|제주|강원|대구|김천|부산|서울|안양|부천)|추춘제')
+
+
+def tidy(n):
+    if n['s'] in {k for k, _ in KFEED}:
+        n['k'] = next((k for k, p in KIND if re.search(p, n['t'])), '소식')
+        n['b'] = re.sub(r'(?<=[다요])\.(?=[가-힣A-Z\'"‘“])', '. ', n['b'])
+    return n
 
 
 def player_alias():
@@ -986,7 +996,7 @@ def news():
             if x['d'] < since or x['u'] in have or any(similar(x['t'], t) for t in titles):
                 continue
             m = teams_of(x['t'], who)
-            if not m:
+            if not m or DOMESTIC.search(x['t']):
                 continue
             b = clean(x['b'], 110)
             cite = next((v for a, v in REPORTER.items() if v and a in x['t']), '')
@@ -1001,7 +1011,8 @@ def news():
         fresh += f
     fresh.sort(key=lambda n: n.pop('z'), reverse=True)
     old = str(TODAY - dt.timedelta(days=30))
-    D['news'] = sorted(fresh + D['news'], key=lambda n: n['d'], reverse=True)
+    keep = [tidy(n) for n in fresh + D['news'] if not (n['s'] in {k for k, _ in KFEED} and DOMESTIC.search(n['t']))]
+    D['news'] = sorted(keep, key=lambda n: n['d'], reverse=True)
     D['news'] = [n for n in D['news'] if n['d'] >= old][:500] or D['news'][:300]
     grade = D['grades']
     for g, names in (('A', ['BBC', '가디언']), ('B', [n for n, _ in KFEED]), ('C', ['투 더 레인 앤드 백'])):
